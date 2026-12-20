@@ -1,0 +1,41 @@
+name: Integration stack
+on:
+  workflow_dispatch:
+  push:
+    paths: ['stack.yaml', 'compose.yaml', 'src/main/java/**', '.github/workflows/stack.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DB_PASSWORD: local-ci-postgres
+      SCOPE_PASSWORD: local-ci-scope
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.yaml -f stack.yaml up --build -d
+      - name: Verify authentication, storage, search, alert delivery and traces
+        run: |
+          set -eu
+          base=http://localhost:8282
+          curl -fsS --retry 24 --retry-delay 3 --retry-all-errors -X POST -H "X-Scope-Key: $SCOPE_PASSWORD" -c cookies "$base/api/login"
+          curl -fsS -b cookies "$base/actuator/prometheus" > metrics
+          grep -q jvm_memory metrics
+          for i in {1..12}; do
+            curl -fsS -H "X-Scope-Key: $SCOPE_PASSWORD" -H 'Content-Type: application/json' -d "{\"id\":\"$(cat /proc/sys/kernel/random/uuid)\",\"service\":\"shop\",\"route\":\"/orders\",\"status\":503,\"ms\":440,\"detail\":\"backpressure\"}" "$base/api/events"
+          done
+          curl -fsS -b cookies "$base/api/panel" | jq -e '.summary.total==12'
+          for i in {1..40}; do
+            curl -fsS -b cookies "$base/api/search?q=backpressure" | jq -e '.hits.total.value==12' && break
+            sleep 3
+          done
+          curl -fsS -b cookies "$base/api/search?q=backpressure" | jq -e '.hits.total.value==12'
+          for i in {1..35}; do
+            curl -fsS http://localhost:8025/api/v1/messages | jq -e '.total>0' && break
+            sleep 3
+          done
+          curl -fsS http://localhost:8025/api/v1/messages | jq -e '.total>0'
+          curl -fsS http://localhost:16686/api/services | jq -e '.data|index("logscope")!=null'
+      - if: failure()
+        run: docker compose -f compose.yaml -f stack.yaml logs --tail 80 monitor kafka elastic

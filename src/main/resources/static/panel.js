@@ -1,6 +1,13 @@
 const $=id=>document.getElementById(id);
 const el=(tag,text='')=>{const node=document.createElement(tag);node.textContent=text;return node};
 const hour=ms=>new Date(ms).toLocaleTimeString('tr-TR');
+const cloud=location.pathname.startsWith('/logscope/');
+if(cloud){
+ $('mode').options[1].textContent='ConversationAI';
+ $('mode').value='false';
+ $('add').textContent='API’yi ölç';
+ $('guide').innerHTML='<summary>Ölçümler nasıl toplanıyor?</summary><p>API’yi ölç düğmesi ConversationAI durum servisine gerçek bir istek gönderir. Aynı tarayıcıda paneli kullanarak diğer uç noktaları da ölçebilirsin. Son bir saatteki en fazla 40 istek imzalı bir çerezde tutulur. Çerezde mesajlar, müşteri adları veya kayıt numaraları yoktur. Süre, sunucu tarafında ölçülür. Simülasyonu incelemek için Örnek veriler’i seç.</p>';
+}
 let filter=null, recent=[], sequence=0;
 function table(){
  const query=$('search').value.trim().toLowerCase();
@@ -15,6 +22,9 @@ function table(){
 }
 function render(data){
  const {summary:s,points,incidents}=data;
+ const alerts=data.alerts||[];
+ $('alerts').className=alerts.length?'banner':'';
+ $('alerts').textContent=alerts.length?'⚠ Hata oranında sıçrama · '+alerts[0]+' · Önceki 5 dakikaya göre en az 10 puan artış':!s.total&&cloud?'Henüz ölçüm yok. API’yi ölç veya ConversationAI’da işlem yap.':'';
  const service=$('service').value;
  const key=data.services.join(',');
  if($('service').dataset.key!==key){
@@ -53,13 +63,14 @@ function render(data){
 async function load(){
  const seq=++sequence;
  const demo=$('mode').value;
- $('hint').textContent=demo==='true'?'Simülasyon · Gerçek kayıtlardan bağımsız':'Yerel istekler · 5 saniyede bir yenilenir';
+ $('hint').textContent=demo==='true'?'Simülasyon · Gerçek kayıtlardan bağımsız':cloud?'ConversationAI · Bu tarayıcıdaki son 40 istek · 15 sn aralıklarla yenilenir':'Yerel istekler · 5 saniyede bir yenilenir';
  $('add').hidden=demo==='true';
  $('current').hidden=!filter;
  if(filter)$('current').textContent=filter.service+' · '+filter.route+' · '+filter.status+'  × Filtreyi kaldır';
  const args=new URLSearchParams({demo,minutes:$('minutes').value,service:$('service').value,...filter});
  try{
-  const r=await fetch('/api/panel?'+args,{cache:'no-store'});
+  const r=await fetch((cloud?'/api/scope?':'/api/panel?')+args,{cache:'no-store'});
+  if(!cloud&&r.status===401){if(!$('login').open)$('login').showModal();return;}
   if(!r.ok)throw Error();
   const data=await r.json();
   if(seq===sequence){$('err').textContent='';render(data)}
@@ -68,6 +79,7 @@ async function load(){
 $('add').onclick=async()=>{
  $('add').disabled=true;
  try{
+ if(cloud){ await fetch('/api/info',{cache:'no-store'});filter=null;$('search').value='';await load();return }
  const event={id:crypto.randomUUID(),service:'checkout',status:504,route:'/api/payments',ms:1050,detail:'Örnek zaman aşımı'};
  const r=await fetch('/api/events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(event)});
  if(!r.ok)throw Error();
@@ -78,4 +90,21 @@ $('search').oninput=table;
 $('current').onclick=$('service').onchange=()=>{filter=null;load()};
 $('mode').onchange=()=>{$('service').value=$('search').value='';filter=null;load()};
 $('minutes').onchange=load;
-load();setInterval(()=>{if(!document.hidden)load()},5000);
+if(!cloud){
+ let socket,timer;
+ function listen(){
+  if(socket&&socket.readyState<2)return;
+  socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/updates');
+  socket.onmessage=()=>{if($('mode').value==='false'){clearTimeout(timer);timer=setTimeout(load,180)}};
+  socket.onclose=()=>setTimeout(()=>{if(!$('login').open)listen()},7000);
+ }
+ $('auth').onsubmit=async e=>{
+  e.preventDefault();
+  const r=await fetch('/api/login',{method:'POST',headers:{'X-Scope-Key':$('password').value}});
+  $('password').value='';
+  if(!r.ok){$('loginStatus').textContent='Giriş yapılamadı.';return}
+  $('login').close();listen();load();
+ };
+ listen();
+}
+load();setInterval(()=>{if(!document.hidden)load()},cloud?15000:5000);

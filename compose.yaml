@@ -21,6 +21,7 @@ services:
       SERVER_ADDRESS: 0.0.0.0
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/logscope
       SPRING_DATASOURCE_USERNAME: postgres
+      SCOPE_PASSWORD: ${SCOPE_PASSWORD:?Set SCOPE_PASSWORD}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
 volumes:
   records:

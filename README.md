@@ -22,7 +22,7 @@ GET /api/panel?minutes=30 accepts 15, 30 or 60 minutes, optional exact service, 
 
 ## Deployment and scope
 
-Optional PostgreSQL: set DB_PASSWORD locally and run `docker compose up --build` instead of the H2 instance. The server is intended for trusted localhost use without authentication. It does not poll external services. It removes records older than a day hourly. The implementation loads the last window into memory for analysis, suitable for small development workloads. For heavy traffic use SQL rollups or a time-series database.
+Optional PostgreSQL: set DB_PASSWORD and SCOPE_PASSWORD locally and run `docker compose up --build` instead of the H2 instance. The server is intended for trusted localhost use without authentication. It does not poll external services. It removes records older than a day hourly. The implementation loads the last window into memory for analysis, suitable for small development workloads. For heavy traffic use SQL rollups or a time-series database.
 
 ## Verification
 
