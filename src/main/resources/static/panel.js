@@ -107,4 +107,6 @@ if(!cloud){
  };
  listen();
 }
-load();setInterval(()=>{if(!document.hidden)load()},cloud?15000:5000);
+if(cloud)fetch('/api/info',{cache:'no-store'}).catch(()=>{}).finally(load);
+else load();
+setInterval(()=>{if(!document.hidden)load()},cloud?15000:5000);
