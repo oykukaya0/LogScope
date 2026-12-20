@@ -1,0 +1,29 @@
+name: Package Java analytics
+on:
+  push:
+    tags: ['cloud-*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build minimal runtime and smoke test
+        run: |
+          mkdir -p dist/classes dist/lib
+          for p in jackson-annotations jackson-core jackson-databind; do
+            curl --retry 3 -fsSL "https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/$p/2.19.2/$p-2.19.2.jar" -o "dist/lib/$p.jar"
+          done
+          javac -cp 'dist/lib/*' -d dist/classes src/main/java/dev/logscope/{Cloud,Metrics}.java
+          jlink --add-modules java.base,java.logging,java.sql,java.desktop,java.management,jdk.unsupported --no-header-files --no-man-pages --strip-debug --compress=2 --output dist/jre
+          echo '{"demo":true,"minutes":30,"service":"","route":"","status":0,"events":[]}' | dist/jre/bin/java -cp 'dist/classes:dist/lib/*' dev.logscope.Cloud | jq -e '.summary.errors>0'
+          tar -C dist -czf engine.tar.gz .
+          sha256sum engine.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" engine.tar.gz SHA256SUMS --title "Java 21 analytics engine" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

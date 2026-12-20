@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LogScope | Servis izleme</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#eef3ff;font:15px/1.5 system-ui;--mint:#50e3bf;--pink:#ff826f;--muted:#a7b4d0;--edge:#29344d}
+header{border-bottom:1px solid var(--edge)}nav,main{margin:auto;width:min(1150px,93%)}nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{padding:18px 0}nav b{font-size:23px;letter-spacing:-1px}nav span,.mint{color:var(--mint)}nav small{margin-left:12px;font:13px monospace}h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.05em}h2{font-size:17px;letter-spacing:-.02em}p,small,time{color:var(--muted)}.top{margin:28px 0 20px}
+button,input,select{padding:10px 13px;color:inherit;background:#18243e;border:1px solid #354564;border-radius:9px;font:inherit;max-width:100%}button,select{cursor:pointer}button:hover{border-color:var(--mint)}button.primary{background:var(--mint);color:#092221;font-weight:700}
+.grid,.split{display:grid;gap:15px;margin:15px 0}.grid{grid-template-columns:repeat(4,1fr)}.split{grid-template-columns:1.55fr 1fr}
+section,detailS,dialog{min-width:0;padding:20px;border:1px solid var(--edge);background:#111a30;border-radius:16px;color:inherit}
+.grid strong{display:block;font-size:clamp(23px,3vw,34px);letter-spacing:-.04em;margin-top:5px;font-variant-numeric:tabular-nums}.pink{color:var(--pink)}
+#chart{height:186px;display:flex;gap:3px;align-items:flex-end;background:repeating-linear-gradient(0deg,#27334c 0 1px,transparent 1px 25%);margin:18px 0 6px}
+#chart i{display:block;width:100%;background:var(--mint);border-radius:3px 3px 0 0;position:relative}#chart i b{position:absolute;bottom:0;width:100%;background:var(--pink)}
+#groups button{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;margin:9px 0 0;line-height:1.25;padding:8px 12px}
+#groups small,code{display:block;overflow-wrap:anywhere;font:13px/1.4 monospace}
+.scroll{overflow:auto}table{width:100%;text-align:left;border-collapse:collapse;margin-top:12px;white-space:nowrap}td,th{border-top:1px solid var(--edge);padding:11px;font-size:14px}th{color:var(--muted);font-size:13px}td:nth-child(3){font-family:monospace}td:last-child{white-space:normal;min-width:170px}
+details{margin:16px 0 38px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mint)}#current{margin:12px 0;color:#ffba89}#err{color:var(--pink)}[hidden]{display:none!important}
+@media(max-width:800px){.split{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr);gap:9px}section{padding:14px}nav small{display:none}button,select,input{font-size:13px;padding:9px}.flex{gap:7px}#chart{gap:2px}#search{width:100%}}
+</style>
+<header><nav><b><span>▥</span> LogScope <small>Öykü Kaya / Java 21</small></b><div class="flex"><span id="sync" role="status"></span><select id="mode" aria-label="Veri kaynağı"><option value="true">Örnek veriler</option><option value="false">Yerel API</option></select></div></nav></header>
+<main><div class="flex top"><div><h1>Servis izleme</h1><p id="hint"></p></div><div class="flex"><select id="service" aria-label="Servis"><option value="">Tüm servisler</option></select><select id="minutes" aria-label="Zaman aralığı"><option value="15">Son 15 dk</option><option value="30" selected>Son 30 dk</option><option value="60">Son 1 saat</option></select><button id="add" class="primary" hidden>Test isteği gönder</button></div></div>
+<p role="alert" id="err"></p><button id="current" hidden></button>
+<div class="grid"><section>Toplam istek<strong id="total">—</strong></section><section>Sunucu hatası<strong id="errors" class="pink">—</strong></section><section>Hata oranı<strong id="rate">—</strong></section><section title="İsteklerin %95'inin tamamlandığı süre">P95 yanıt süresi<strong id="p95" class="mint">—</strong></section></div>
+<div class="split"><section><div class="flex"><h2>Dakikalık trafik</h2><small><span class="mint">● Başarılı ve diğer</span>　<span class="pink">● 5xx</span></small></div><div id="chart" role="img" aria-label="Dakikalık istek ve sunucu hatası sayıları"></div><div class="flex"><small id="from"></small><small id="peak"></small><small>Şimdi</small></div></section>
+<section><h2>Hata grupları</h2><small>İlgili istekleri görmek için bir grup seç.</small><div id="groups"></div></section></div>
+<section><div class="flex"><h2>Son 100 istek</h2><input type="search" id="search" placeholder="Servis, adres, kod veya mesaj ara" size="32" aria-label="Son kayıtlarda ara"></div>
+<div class="scroll"><table><thead><tr><th>Saat</th><th>Servis</th><th>Adres</th><th>HTTP</th><th>Süre</th><th>Açıklama</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty"></p></section>
+<details><summary>Kendi servisimi nasıl bağlarım?</summary><p>Yerel API modunu seç. Her istek için benzersiz bir UUID ile aşağıdaki biçimde JSON gönder. Kişisel veri, erişim anahtarı veya gerçek müşteri bilgisi kullanma.</p><pre>POST http://127.0.0.1:8282/api/events
+Content-Type: application/json
+
+{"id":"cccfca1b-1111-4222-8444-000000000001","service":"catalog","route":"/products","status":503,"ms":934,"detail":"Bağlantı zaman aşımı"}</pre><p>Yalnızca gönderilen kayıtlar ölçülür. Veri gelmemesi servisin sağlıklı olduğunu göstermez.</p></details></main>
+<script src="panel.js"></script></html>
